@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.awt.Color;
 import java.io.File;
 import java.lang.annotation.ElementType;
 import java.math.BigDecimal;
@@ -117,6 +118,38 @@ public class TestPropertyConverter {
     @Test
     void testToEnumFromInvalidString() {
         assertThrows(ConversionException.class, () -> PropertyConverter.toEnum("FOO", ENUM_CLASS));
+    }
+
+    @Test
+    void testToColorWithAlpha() {
+        assertEquals(new Color(1, 3, 5, 7), PropertyConverter.toColor("01030507"));
+        assertEquals(new Color(1, 3, 5, 7), PropertyConverter.toColor("#01030507"));
+    }
+
+    @Test
+    void testToColorWithoutAlpha() {
+        assertEquals(Color.red, PropertyConverter.toColor("FF0000"));
+        assertEquals(Color.green, PropertyConverter.toColor("#00FF00"));
+    }
+
+    /**
+     * The documented format is {@code (#)?[0-9A-F]&#123;6&#125;([0-9A-F]&#123;2&#125;)?}, i.e. exactly 6 or 8 hexadecimal
+     * digits. Strings with any other number of hexadecimal digits must not be accepted silently.
+     */
+    @Test
+    void testToColorRejectsWrongHexDigitCount() {
+        // 7 hex digits: the trailing digit used to be dropped silently
+        assertThrows(ConversionException.class, () -> PropertyConverter.toColor("FF00001"));
+        // 10 hex digits: everything past the 8th digit used to be dropped silently
+        assertThrows(ConversionException.class, () -> PropertyConverter.toColor("FF0000A0FF"));
+    }
+
+    /**
+     * Trailing characters after a valid 6- or 8-digit color must not be ignored.
+     */
+    @Test
+    void testToColorRejectsTrailingJunk() {
+        assertThrows(ConversionException.class, () -> PropertyConverter.toColor("FF0000A0xyz"));
     }
 
     @Test

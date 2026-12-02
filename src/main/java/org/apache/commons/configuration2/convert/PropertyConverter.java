@@ -325,17 +325,17 @@ public final class PropertyConverter {
         }
         String color = ((String) value).trim();
 
-        final int[] components = new int[3];
-
-        // check the size of the string
-        final int minlength = components.length * 2;
-        if (color.length() < minlength) {
-            throw new ConversionException("The value %s can't be converted to a Color", value);
-        }
-
         // remove the leading #
         if (color.startsWith("#")) {
             color = color.substring(1);
+        }
+
+        final int[] components = new int[3];
+
+        // the color must consist of exactly 6 hexadecimal digits (RGB) or 8 (RGB plus alpha)
+        final int minlength = components.length * 2;
+        if (color.length() != minlength && color.length() != minlength + 2) {
+            throw new ConversionException("The value %s can't be converted to a Color", value);
         }
 
         try {
