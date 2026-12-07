@@ -70,6 +70,7 @@ import org.apache.commons.configuration2.SynchronizerTestImpl.Methods;
 import org.apache.commons.configuration2.builder.FileBasedBuilderParametersImpl;
 import org.apache.commons.configuration2.builder.FileBasedConfigurationBuilder;
 import org.apache.commons.configuration2.builder.combined.CombinedConfigurationBuilder;
+import org.apache.commons.configuration2.ex.ConfigurationRuntimeException;
 import org.apache.commons.configuration2.builder.fluent.Configurations;
 import org.apache.commons.configuration2.builder.fluent.Parameters;
 import org.apache.commons.configuration2.convert.DefaultListDelimiterHandler;
@@ -1765,5 +1766,15 @@ public class TestPropertiesConfiguration {
         final StringWriter out = new StringWriter();
         conf.write(out);
         assertEquals(PROP_NAME + " = " + PROP_VALUE + CR + "# " + footer + CR, out.toString());
+    }
+
+    /**
+     * Tests that a malformed unicode escape in a property name is reported like one in a value, not as a raw IllegalArgumentException.
+     */
+    @Test
+    void testLoadMalformedUnicodeEscapeInName() {
+        final PropertiesConfiguration config = new PropertiesConfiguration();
+        assertThrows(ConfigurationRuntimeException.class, () -> config.read(new StringReader("\\u00zz=v")));
+        assertThrows(ConfigurationRuntimeException.class, () -> config.read(new StringReader("k=\\u00zz")));
     }
 }
