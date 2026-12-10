@@ -508,7 +508,7 @@ public abstract class AbstractConfiguration extends BaseEventSource implements C
      */
     private Object convertToArray(final Class<?> cls, final String key, final Object defaultValue) {
         checkDefaultValueArray(cls, defaultValue);
-        return ObjectUtils.getIfNull(getConversionHandler().toArray(getProperty(key), cls, getInterpolator()), defaultValue);
+        return ObjectUtils.getIfNull(getConversionHandler().toArray(getPropertySnapshot(key), cls, getInterpolator()), defaultValue);
     }
 
     /**
@@ -619,7 +619,7 @@ public abstract class AbstractConfiguration extends BaseEventSource implements C
      * @throws ConversionException if the conversion cannot be performed.
      */
     private <T> T getAndConvertProperty(final Class<T> cls, final String key, final T defaultValue) {
-        final Object value = getProperty(key);
+        final Object value = getPropertySnapshot(key);
         try {
             return ObjectUtils.getIfNull(getConversionHandler().to(value, cls, getInterpolator()), defaultValue);
         } catch (final ConversionException cex) {
@@ -728,7 +728,7 @@ public abstract class AbstractConfiguration extends BaseEventSource implements C
      */
     @Override
     public <T> Collection<T> getCollection(final Class<T> cls, final String key, final Collection<T> target, final Collection<T> defaultValue) {
-        final Object src = getProperty(key);
+        final Object src = getPropertySnapshot(key);
         if (src == null) {
             return handleDefaultCollection(target, defaultValue);
         }
@@ -960,7 +960,7 @@ public abstract class AbstractConfiguration extends BaseEventSource implements C
 
     @Override
     public List<Object> getList(final String key, final List<?> defaultValue) {
-        final Object value = getProperty(key);
+        final Object value = getPropertySnapshot(key);
         final List<Object> list;
 
         if (value instanceof String) {
@@ -1082,6 +1082,20 @@ public abstract class AbstractConfiguration extends BaseEventSource implements C
      * @since 2.0
      */
     protected abstract Object getPropertyInternal(String key);
+
+    /**
+     * Obtains the value of the specified property under the read lock, returning a defensive copy if the value is a
+     * {@link List} so callers can safely iterate or convert it after the read lock is released.
+     *
+     * @param key The key of the property in question.
+     * @return The property value, or a shallow copy if it is a {@link List}.
+     */
+    private Object getPropertySnapshot(final String key) {
+        return syncRead(() -> {
+            final Object value = getPropertyInternal(key);
+            return value instanceof List ? new ArrayList<>((List<?>) value) : value;
+        }, false);
+    }
 
     @Override
     public short getShort(final String key) {
