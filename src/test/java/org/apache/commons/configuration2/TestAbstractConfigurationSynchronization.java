@@ -28,11 +28,18 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.commons.configuration2.SynchronizerTestImpl.Methods;
 import org.apache.commons.configuration2.io.FileHandler;
 import org.apache.commons.configuration2.sync.LockMode;
 import org.apache.commons.configuration2.sync.NoOpSynchronizer;
+import org.apache.commons.configuration2.sync.ReadWriteSynchronizer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
@@ -167,6 +174,113 @@ public class TestAbstractConfigurationSynchronization {
     void testGetKeysSynchronized() {
         assertTrue(config.getKeys().hasNext());
         sync.verify(Methods.BEGIN_READ, Methods.END_READ);
+    }
+
+    /**
+     * Tests that {@link AbstractConfiguration#getList(String)} and related conversion readers do not throw
+     * {@link java.util.ConcurrentModificationException} under a {@link ReadWriteSynchronizer} while another thread adds
+     * values to the same key.
+     */
+    @Test
+    void testGetListConcurrentAddUnderReadWriteSynchronizer() throws Exception {
+        final BaseConfiguration baseConfig = new BaseConfiguration();
+        baseConfig.setSynchronizer(new ReadWriteSynchronizer());
+        final String key = "multi";
+        baseConfig.addProperty(key, "init0");
+        baseConfig.addProperty(key, "init1");
+
+        final int writerIterations = 3000;
+        final AtomicBoolean writerDone = new AtomicBoolean();
+        final AtomicInteger readCount = new AtomicInteger();
+        final AtomicReference<Throwable> failure = new AtomicReference<>();
+        final CountDownLatch readyLatch = new CountDownLatch(2);
+        final CountDownLatch startLatch = new CountDownLatch(1);
+
+        final Thread writer = new Thread(() -> {
+            readyLatch.countDown();
+            try {
+                startLatch.await();
+                for (int i = 0; i < writerIterations && failure.get() == null; i++) {
+                    baseConfig.addProperty(key, "val-" + i);
+                }
+            } catch (final Throwable t) {
+                failure.compareAndSet(null, t);
+            } finally {
+                writerDone.set(true);
+            }
+        });
+
+        final Thread reader = new Thread(() -> {
+            readyLatch.countDown();
+            try {
+                startLatch.await();
+                while ((!writerDone.get() || readCount.get() == 0) && failure.get() == null) {
+                    baseConfig.getList(key);
+                    baseConfig.getList(String.class, key);
+                    baseConfig.getStringArray(key);
+                    baseConfig.getString(key);
+                    readCount.incrementAndGet();
+                }
+            } catch (final Throwable t) {
+                failure.compareAndSet(null, t);
+            }
+        });
+
+        writer.start();
+        reader.start();
+        try {
+            assertTrue(readyLatch.await(5, TimeUnit.SECONDS), "Worker threads did not become ready in time");
+            startLatch.countDown();
+            writer.join(10_000);
+            reader.join(10_000);
+            assertFalse(writer.isAlive(), "Writer thread did not terminate in time");
+            assertFalse(reader.isAlive(), "Reader thread did not terminate in time");
+        } finally {
+            writerDone.set(true);
+            startLatch.countDown();
+            if (writer.isAlive()) {
+                writer.interrupt();
+            }
+            if (reader.isAlive()) {
+                reader.interrupt();
+            }
+        }
+
+        if (failure.get() != null) {
+            throw new AssertionError("Concurrent read failed under ReadWriteSynchronizer", failure.get());
+        }
+        assertTrue(readCount.get() > 0, "Reader should have completed at least one read iteration");
+        assertEquals(writerIterations + 2, baseConfig.getList(key).size());
+    }
+
+    /**
+     * Deterministically verifies that {@link AbstractConfiguration#getList(String)} iterates over a snapshot taken while
+     * holding the read lock, even if the underlying list is modified immediately after {@code endRead()}.
+     */
+    @Test
+    void testGetListUsesSnapshotWhenModifiedAfterEndRead() {
+        final BaseConfiguration baseConfig = new BaseConfiguration();
+        final String key = "multi";
+        baseConfig.addProperty(key, "v0");
+        baseConfig.addProperty(key, "v1");
+
+        final AtomicBoolean mutatedOnEndRead = new AtomicBoolean();
+        baseConfig.setSynchronizer(new SynchronizerTestImpl() {
+            @Override
+            public void endRead() {
+                super.endRead();
+                if (mutatedOnEndRead.compareAndSet(false, true)) {
+                    baseConfig.addPropertyDirect(key, "v2");
+                }
+            }
+        });
+
+        final List<Object> values = baseConfig.getList(key);
+        assertTrue(mutatedOnEndRead.get());
+        assertEquals(2, values.size());
+        assertEquals("v0", values.get(0));
+        assertEquals("v1", values.get(1));
+        assertEquals(3, baseConfig.getList(key).size());
     }
 
     /**
