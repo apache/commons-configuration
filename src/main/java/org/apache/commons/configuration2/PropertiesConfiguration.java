@@ -720,7 +720,12 @@ public class PropertiesConfiguration extends BaseConfiguration implements FileBa
          * @since 2.4
          */
         protected String unescapePropertyName(final String name) {
-            return StringEscapeUtils.unescapeJava(name);
+            try {
+                return StringEscapeUtils.unescapeJava(name);
+            } catch (final IllegalArgumentException e) {
+                // same exception type as reported for malformed values
+                throw new ConfigurationRuntimeException(e, "Unable to parse unicode value in property name: %s", name);
+            }
         }
 
         /**
