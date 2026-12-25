@@ -25,6 +25,7 @@ import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLConnection;
 import java.net.URLStreamHandler;
+import java.util.Locale;
 import java.util.Map;
 
 import org.apache.commons.configuration2.ex.ConfigurationException;
@@ -267,7 +268,7 @@ public class VFSFileSystem extends DefaultFileSystem {
     }
 
     private void setProperty(final FileSystemConfigBuilder builder, final FileSystemOptions options, final String key, final Object value) {
-        final String methodName = "set" + key.substring(0, 1).toUpperCase() + key.substring(1);
+        final String methodName = "set" + key.substring(0, 1).toUpperCase(Locale.ROOT) + key.substring(1);
         final Class<?>[] paramTypes = new Class<?>[2];
         paramTypes[0] = FileSystemOptions.class;
         paramTypes[1] = value.getClass();
