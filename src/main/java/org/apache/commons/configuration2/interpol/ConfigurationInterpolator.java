@@ -23,6 +23,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
@@ -150,7 +151,7 @@ public class ConfigurationInterpolator {
             try {
                 for (final String lookupName : str.split("[\\s,]+")) {
                     if (!lookupName.isEmpty()) {
-                        addLookup(DefaultLookups.valueOf(lookupName.toUpperCase()), lookupMap);
+                        addLookup(DefaultLookups.valueOf(lookupName.toUpperCase(Locale.ROOT)), lookupMap);
                     }
                 }
             } catch (final IllegalArgumentException exc) {
