@@ -18,12 +18,14 @@
 package org.apache.commons.configuration2.convert;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.File;
 import java.lang.annotation.ElementType;
 import java.math.BigDecimal;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.regex.Pattern;
@@ -259,6 +261,25 @@ public class TestPropertyConverter {
     @Test
     void testToPathFromString() {
         assertEquals(Paths.get("dir", "file"), PropertyConverter.toPath("dir/file"));
+    }
+
+    /**
+     * Tests a file whose name contains a NUL character.
+     */
+    @Test
+    void testToPathInvalidFile() {
+        final File file = new File("bad\0path");
+        final ConversionException ex = assertThrows(ConversionException.class, () -> PropertyConverter.toPath(file));
+        assertInstanceOf(InvalidPathException.class, ex.getCause());
+    }
+
+    /**
+     * Tests a string that cannot be represented as a path.
+     */
+    @Test
+    void testToPathInvalidString() {
+        final ConversionException ex = assertThrows(ConversionException.class, () -> PropertyConverter.toPath("bad\0path"));
+        assertInstanceOf(InvalidPathException.class, ex.getCause());
     }
 
     /**
