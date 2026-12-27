@@ -697,6 +697,52 @@ public class TestCombinedConfigurationBuilder {
         assertEquals(Boolean.TRUE, cc.getProperty("tests." + tagName));
     }
 
+    @Test
+    void testDefinitionResetRetainsCustomProvider() throws ConfigurationException {
+        final BasicConfigurationBuilder<BaseHierarchicalConfiguration> defBuilder = new BasicConfigurationBuilder<>(BaseHierarchicalConfiguration.class);
+        defBuilder.getConfiguration().addProperty("override.custom[@config-name]", "before");
+        final ReloadingCombinedConfigurationBuilder reloading = new ReloadingCombinedConfigurationBuilder();
+        reloading.configure(new CombinedBuilderParametersImpl().setDefinitionBuilder(defBuilder)
+            .registerProvider("custom", decl -> new BasicConfigurationBuilder<>(BaseHierarchicalConfiguration.class)));
+
+        final CombinedConfiguration first = reloading.getConfiguration();
+        final BasicConfigurationBuilder<?> oldChild = (BasicConfigurationBuilder<?>) reloading.getNamedBuilder("before");
+        defBuilder.resetResult();
+        defBuilder.getConfiguration().addProperty("override.custom[@config-name]", "after");
+
+        final CombinedConfiguration second = reloading.getConfiguration();
+        assertNotSame(first, second);
+        assertThrows(ConfigurationException.class, () -> reloading.getNamedBuilder("before"));
+        final BasicConfigurationBuilder<?> newChild = (BasicConfigurationBuilder<?>) reloading.getNamedBuilder("after");
+        assertNotSame(oldChild, newChild);
+        oldChild.resetResult();
+        assertSame(second, reloading.getConfiguration());
+        newChild.resetResult();
+        assertNotSame(second, reloading.getConfiguration());
+
+        reloading.reset();
+        defBuilder.resetResult();
+        assertThrows(ConfigurationException.class, reloading::getDefinitionBuilder);
+    }
+
+    @Test
+    void testDefinitionResetDropsRemovedProviderOverride() throws ConfigurationException {
+        final BaseHierarchicalConfiguration definition = createDefinitionConfig("custom", Collections.singletonMap("config-name", BUILDER_NAME));
+        definition.addProperty("header.providers.provider[@config-tag]", "custom");
+        definition.addProperty("header.providers.provider[@config-class]", BuilderProviderTestImpl.class.getName());
+        definition.addProperty("header.providers.provider[@propertyKey]", "fromDefinition");
+        final ConstantConfigurationBuilder defBuilder = new ConstantConfigurationBuilder(definition);
+        final BaseHierarchicalConfiguration data = new BaseHierarchicalConfiguration();
+        data.addProperty("fromBuilder", true);
+        builder.configure(new CombinedBuilderParametersImpl().setDefinitionBuilder(defBuilder)
+            .registerProvider("custom", decl -> new ConstantConfigurationBuilder(data)));
+        assertTrue(builder.getConfiguration().getBoolean("fromDefinition"));
+
+        definition.clearTree("header.providers");
+        defBuilder.resetResult();
+        assertTrue(builder.getConfiguration().getBoolean("fromBuilder"));
+    }
+
     /**
      * Tests whether an entity resolver can be defined in the definition file.
      */

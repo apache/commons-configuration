@@ -90,7 +90,7 @@ public class CombinedBuilderParametersImpl extends BasicBuilderParameters implem
     private BuilderParameters definitionBuilderParameters;
 
     /** A map with registered configuration builder providers. */
-    private final Map<String, ConfigurationBuilderProvider> providers;
+    private Map<String, ConfigurationBuilderProvider> providers;
 
     /** A list with default parameters for child configuration sources. */
     private final Collection<BuilderParameters> childParameters;
@@ -114,11 +114,12 @@ public class CombinedBuilderParametersImpl extends BasicBuilderParameters implem
     }
 
     /**
-     * {@inheritDoc} This implementation also clones the parameters object for the definition builder if possible.
+     * {@inheritDoc} This implementation also copies the provider registry and clones the definition builder parameters if possible.
      */
     @Override
     public CombinedBuilderParametersImpl clone() {
         final CombinedBuilderParametersImpl copy = (CombinedBuilderParametersImpl) super.clone();
+        copy.providers = new HashMap<>(providers);
         copy.definitionBuilderParameters = (BuilderParameters) ConfigurationUtils.cloneIfPossible(definitionBuilderParameters);
         return copy;
     }

@@ -694,8 +694,13 @@ public class CombinedConfigurationBuilder extends BasicConfigurationBuilder<Comb
     private void addDefinitionBuilderChangeListener(final ConfigurationBuilder<? extends HierarchicalConfiguration<?>> defBuilder) {
         defBuilder.addEventListener(ConfigurationBuilderEvent.RESET, event -> {
             synchronized (this) {
-                reset();
-                definitionBuilder = defBuilder;
+                synchronized (lock) {
+                    if (definitionBuilder != defBuilder) {
+                        return;
+                    }
+                    resetDefinitionData();
+                }
+                resetResult();
             }
         });
     }
@@ -1210,6 +1215,19 @@ public class CombinedConfigurationBuilder extends BasicConfigurationBuilder<Comb
     }
 
     /**
+     * Discards data derived from the definition without losing the caller's builder parameters.
+     */
+    private void resetDefinitionData() {
+        definitionConfiguration = null;
+        currentParameters = null;
+        currentXMLParameters = null;
+        if (sourceData != null) {
+            sourceData.cleanUp();
+            sourceData = null;
+        }
+    }
+
+    /**
      * {@inheritDoc} This implementation resets some specific internal state of this builder.
      */
     @Override
@@ -1217,13 +1235,7 @@ public class CombinedConfigurationBuilder extends BasicConfigurationBuilder<Comb
         synchronized (lock) {
             super.resetParameters();
             definitionBuilder = null;
-            definitionConfiguration = null;
-            currentParameters = null;
-            currentXMLParameters = null;
-            if (sourceData != null) {
-                sourceData.cleanUp();
-                sourceData = null;
-            }
+            resetDefinitionData();
         }
     }
 
@@ -1232,7 +1244,9 @@ public class CombinedConfigurationBuilder extends BasicConfigurationBuilder<Comb
      * newly created. In any case, it is manipulated during result creation.
      */
     private void setUpCurrentParameters() {
-        currentParameters = CombinedBuilderParametersImpl.fromParameters(getParameters(), true);
+        // Providers declared in the definition may override registrations only for this definition.
+        final CombinedBuilderParametersImpl configured = CombinedBuilderParametersImpl.fromParameters(getParameters());
+        currentParameters = configured != null ? configured.clone() : new CombinedBuilderParametersImpl();
         currentParameters.registerMissingProviders(DEFAULT_PROVIDERS_MAP);
     }
 
