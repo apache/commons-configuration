@@ -29,6 +29,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.UnknownHostException;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.text.ParseException;
@@ -640,14 +641,18 @@ public final class PropertyConverter {
      * @since 2.3
      */
     public static Path toPath(final Object value) throws ConversionException {
-        if (value instanceof File) {
-            return ((File) value).toPath();
-        }
         if (value instanceof Path) {
             return (Path) value;
         }
-        if (value instanceof String) {
-            return Paths.get((String) value);
+        try {
+            if (value instanceof File) {
+                return ((File) value).toPath();
+            }
+            if (value instanceof String) {
+                return Paths.get((String) value);
+            }
+        } catch (final InvalidPathException e) {
+            throw new ConversionException(e, "The value %s can't be converted to a Path", value);
         }
         throw new ConversionException("The value %s can't be converted to a Path", value);
     }
